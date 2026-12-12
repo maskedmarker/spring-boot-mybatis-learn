@@ -30,7 +30,10 @@ XMLMapperBuilder 解析mapper-xml
 MapperAnnotationBuilder 解析接口中的mybatis注解
 ```
 
-
+```text
+不管是xml还是mybatis注解,这些都为了在Configuration.mappedStatements中添加对应的MappedStatement.(key=namespace+id 或者 接口+methodName, value=MappedStatement)
+在mapper执行方法期间,直接从Configuration.mappedStatements中获取对应的MappedStatement
+```
 
 ## 基于mapper-xml文件生成mapper接口的代理bean
 
