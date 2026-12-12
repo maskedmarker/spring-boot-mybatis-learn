@@ -1,3 +1,15 @@
+# 自动为Mapper接口生成对应的代理对象
+
+```text
+在mybatis中,2条主线
+1. SqlSessionFactoryBean在实例化时,就从配置中获取到mapper.xml的地址,
+        并基于mapper.xml的namespace生成了一个个MapperProxyFactory(类型参数就是namespace对应的接口类).
+        MapperProxyFactory工程实例可以实例化多个proxy对象,且proxy对象都实现了namespace对应的接口.
+
+2. ClassPathMapperScanner从classpath下扫描所有携带@Mapper注解的类(准确讲是接口),
+        然后通过生成对应的beanDefinition添加到spring的registry中(beanDefinition对应的beanClass是MapperFactoryBean,genericArgument是用户接口).
+        MapperFactoryBean作为FactoryBean,借助mybatis内部提前生成好的对应的MapperProxyFactory,为每个携带@Mapper注解的接口,生成对应的MapperProxy实例.
+```
 
 ```java
 public class MybatisAutoConfiguration implements InitializingBean {
@@ -24,7 +36,7 @@ public static class AutoConfiguredMapperScannerRegistrar implements BeanFactoryA
 
         BeanDefinitionBuilder builder = BeanDefinitionBuilder.genericBeanDefinition(MapperScannerConfigurer.class);
         builder.addPropertyValue("processPropertyPlaceHolders", true);
-        builder.addPropertyValue("annotationClass", Mapper.class);     // 扫描携带@Mapper注解的
+        builder.addPropertyValue("annotationClass", Mapper.class);     // 扫描携带@Mapper注解的🎯🎯🎯
         builder.addPropertyValue("basePackage", StringUtils.collectionToCommaDelimitedString(packages));
         BeanWrapper beanWrapper = new BeanWrapperImpl(MapperScannerConfigurer.class);
         Stream.of(beanWrapper.getPropertyDescriptors()).filter(x -> x.getName().equals("lazyInitialization")).findAny().ifPresent(x -> builder.addPropertyValue("lazyInitialization", "${mybatis.lazy-initialization:false}"));
@@ -112,6 +124,58 @@ public class ClassPathMapperScanner extends ClassPathBeanDefinitionScanner {
             }
             definition.setLazyInit(lazyInitialization);
         }
+    }
+}
+```
+
+
+```java
+public class MapperFactoryBean<T> extends SqlSessionDaoSupport implements FactoryBean<T> {
+    
+    public T getObject() throws Exception {
+        return getSqlSession().getMapper(this.mapperInterface);
+    }
+}
+```
+
+```java
+public class MapperRegistry {
+    
+    private final Configuration config;
+    // SqlSessionFactoryBean在实例化时,就从配置中获取到mapper.xml的地址,并基于mapper.xml的namespace生成了一个个MapperProxyFactory(类型参数就是namespace对应的类)
+    private final Map<Class<?>, MapperProxyFactory<?>> knownMappers = new HashMap<>();
+
+    public <T> T getMapper(Class<T> type, SqlSession sqlSession) {
+        final MapperProxyFactory<T> mapperProxyFactory = (MapperProxyFactory<T>) knownMappers.get(type);
+        if (mapperProxyFactory == null) {
+            throw new BindingException("Type " + type + " is not known to the MapperRegistry.");
+        }
+        try {
+            return mapperProxyFactory.newInstance(sqlSession);
+        } catch (Exception e) {
+            throw new BindingException("Error getting mapper instance. Cause: " + e, e);
+        }
+    }
+}
+```
+
+```java
+public class MapperProxyFactory<T> {
+    private final Class<T> mapperInterface;
+    private final Map<Method, MapperMethodInvoker> methodCache = new ConcurrentHashMap<>();
+
+    public MapperProxyFactory(Class<T> mapperInterface) {
+        this.mapperInterface = mapperInterface;
+    }
+    
+    public T newInstance(SqlSession sqlSession) {
+        // 这里暗含了mapperInterface必须是接口
+        final MapperProxy<T> mapperProxy = new MapperProxy<>(sqlSession, mapperInterface, methodCache);
+        return newInstance(mapperProxy);
+    }
+
+    protected T newInstance(MapperProxy<T> mapperProxy) {
+        return (T) Proxy.newProxyInstance(mapperInterface.getClassLoader(), new Class[] { mapperInterface }, mapperProxy);
     }
 }
 ```
