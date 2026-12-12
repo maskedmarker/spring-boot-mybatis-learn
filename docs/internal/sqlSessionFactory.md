@@ -61,3 +61,36 @@ public class SqlSessionFactoryBean implements FactoryBean<SqlSessionFactory>, In
     }
 }
 ```
+
+```java
+public class MapperRegistry {
+    private final Configuration config;
+    private final Map<Class<?>, MapperProxyFactory<?>> knownMappers = new HashMap<>();
+
+    public MapperRegistry(Configuration config) {
+        this.config = config;
+    }
+
+    public <T> void addMapper(Class<T> type) {
+        if (type.isInterface()) {
+            if (hasMapper(type)) {
+                throw new BindingException("Type " + type + " is already known to the MapperRegistry.");
+            }
+            boolean loadCompleted = false;
+            try {
+                knownMappers.put(type, new MapperProxyFactory<>(type));
+                // It's important that the type is added before the parser is run
+                // otherwise the binding may automatically be attempted by the mapper parser. If the type is already known, it won't try.
+                // 🎯🎯🎯 不同于基于xml文件解析, 这里是基于用户接口类上的注解来解析
+                MapperAnnotationBuilder parser = new MapperAnnotationBuilder(config, type);
+                parser.parse();
+                loadCompleted = true;
+            } finally {
+                if (!loadCompleted) {
+                    knownMappers.remove(type);
+                }
+            }
+        }
+    }
+}
+```
