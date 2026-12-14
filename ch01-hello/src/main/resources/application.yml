@@ -23,3 +23,5 @@ mybatis:
   configuration:
     # 因为logger-name是以.作为层级分隔符的,所以log-prefix一定要以.结尾
     log-prefix: mybatisMapper.
+    # 开启该配置后,MyBatis 可以自动完成两者之间的映射,不需要手动编写 resultMap
+    map-underscore-to-camel-case: true
