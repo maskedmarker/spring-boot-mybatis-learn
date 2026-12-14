@@ -39,4 +39,12 @@ public class AddressMapperTest {
         String toJsonStr = JsonUtils.toJsonStr(addressList);
         System.out.println("toJsonStr = " + toJsonStr);
     }
+
+    @Test
+    @Order(3)
+    public void test2() {
+        Address address = addressMapper.findById(1);
+        String toJsonStr = JsonUtils.toJsonStr(address);
+        System.out.println("toJsonStr = " + toJsonStr);
+    }
 }
